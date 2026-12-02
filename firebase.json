@@ -1,0 +1,29 @@
+{
+  "hosting": {
+    "site": "ironlog-67db7",
+    "public": ".",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**",
+      "ngrok",
+      "ngrok.log",
+      "server.log",
+      "firebase",
+      "scratch/**",
+      "ABOUT_IRONLOG.md",
+      "IronLog_*.json"
+    ],
+    "headers": [
+      {
+        "source": "/sw.js",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      }
+    ]
+  }
+}

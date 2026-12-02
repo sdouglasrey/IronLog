@@ -1,0 +1,19 @@
+# Local CLI binaries & caches
+firebase
+ngrok
+.firebase/
+
+# Logs
+*.log
+
+# Local personal backup / restore files
+IronLog_*_Restore.json
+IronLog_Exercises_Review.csv
+
+# Dev scratch & helper tools
+scratch/
+body_diagram_mapper.html
+
+# OS & Node
+.DS_Store
+node_modules/

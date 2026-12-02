@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>IronLog</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#121212">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+</head>
+
+<body>
+
+    <!-- Main Content Area -->
+    <main id="app-viewport">
+        <!-- Floating Menu Button -->
+        <button id="menu-btn" onclick="app.toggleMenu()" aria-label="Open Menu">
+            <span class="menu-icon">☰</span>
+        </button>
+
+        <!-- Side Drawer -->
+        <div id="side-drawer" class="drawer-hidden">
+            <div class="drawer-header">
+                <h2>IronLog</h2>
+                <button class="btn btn-icon" onclick="app.toggleMenu()">✕</button>
+            </div>
+            <nav class="drawer-nav">
+                <button class="drawer-item" onclick="app.navigateTo('dashboard')">
+                    <span class="drawer-icon">🏠</span> Home
+                </button>
+                <button class="drawer-item" onclick="app.navigateTo('workout-selection')">
+                    <span class="drawer-icon">🏋️</span> Workout
+                </button>
+                <button class="drawer-item" onclick="app.navigateTo('workouts')">
+                    <span class="drawer-icon">🗂️</span> Routines
+                </button>
+                <button class="drawer-item" onclick="app.navigateTo('calendar')">
+                    <span class="drawer-icon">🗓️</span> Logs
+                </button>
+                <button class="drawer-item" onclick="app.navigateTo('inbody')">
+                    <span class="drawer-icon">🩻</span> Body Stats
+                </button>
+                <button class="drawer-item" onclick="app.navigateTo('exercises')">
+                    <span class="drawer-icon">📚</span> Exercise Library
+                </button>
+                <button class="drawer-item" onclick="app.navigateTo('personal-bests')">
+                    <span class="drawer-icon">🏆</span> Personal Bests
+                </button>
+                <hr style="border: 0; border-top: 1px solid var(--surface-highlight); margin: 8px 0;">
+                <button class="drawer-item" onclick="app.showDataManagement()">
+                    <span class="drawer-icon">⚙️</span> Data Management
+                </button>
+                <button class="drawer-item" onclick="app.navigateTo('app-info')">
+                    <span class="drawer-icon">ℹ️</span> App Info
+                </button>
+            </nav>
+        </div>
+
+        <!-- Overlay -->
+        <div id="drawer-overlay" class="hidden" onclick="app.toggleMenu()"></div>
+
+        <!-- Views will be injected here by Javascript, or toggled via visibility -->
+
+        <!-- DASHBOARD VIEW -->
+        <section id="view-dashboard" class="view container">
+            <h1>Dashboard</h1>
+            <div class="card">
+                <h2>Quick Actions</h2>
+                <div class="flex-col">
+                    <button class="btn btn-primary" onclick="navigateTo('workout-selection')">Start a Workout Session</button>
+                    <button class="btn btn-primary" onclick="navigateTo('workouts')" style="margin-top: 8px;">Create a Routine</button>
+                    <button class="btn btn-primary" onclick="navigateTo('inbody')" style="margin-top: 8px;">Record Bodyweight or InBody Scan</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>At-a-Glance</h2>
+                <div class="flex-col" style="gap:12px;">
+                    <div class="flex-row justify-between">
+                        <span class="text-secondary" style="font-size:14px;">Most Recent Bodyweight</span>
+                        <span id="glance-bodyweight" style="font-weight:bold;">none recorded</span>
+                    </div>
+                    <div class="flex-row justify-between">
+                        <span class="text-secondary" style="font-size:14px;">Workout Count (last 7 days)</span>
+                        <span id="glance-7day-count" style="font-weight:bold;">0</span>
+                    </div>
+                    <div class="flex-row justify-between">
+                        <span class="text-secondary" style="font-size:14px;">Workouts this Month</span>
+                        <span id="glance-month-count" style="font-weight:bold;">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Recent Activity</h2>
+                <div id="recent-activity-list">
+                    <p class="text-secondary" style="margin-top: 8px;">No recent workouts.</p>
+                </div>
+            </div>
+
+            <!-- MUSCLE HEAT MAP (LAST 7 DAYS) -->
+            <div class="card" id="dashboard-heatmap-card" style="margin-top: 16px;">
+                <div class="flex-row justify-between align-center" style="margin-bottom: 8px;">
+                    <h2 style="margin: 0; font-size: 18px;">Muscle Activity (Last 7 Days)</h2>
+                    <span id="dashboard-heatmap-period" class="text-secondary" style="font-size: 12px;">Rolling 7-Day</span>
+                </div>
+                <p class="text-secondary" style="font-size: 13px; margin-bottom: 12px;">Dynamic heat map based on completed working sets and recency. Tap any muscle to inspect details.</p>
+                
+                <div id="dashboard-heatmap-wrapper" style="background: #ffffff; border-radius: 12px; padding: 12px; display: flex; justify-content: center; align-items: center; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.2);">
+                    <div id="dashboard-heatmap-container" style="width: 100%; max-width: 440px; aspect-ratio: 860/1024;">
+                        <!-- Injected SVG -->
+                    </div>
+                </div>
+
+                <div id="dashboard-heatmap-detail" class="card" style="margin-top: 12px; margin-bottom: 0; padding: 10px 14px; background: var(--surface-highlight); text-align: center; font-size: 13px;">
+                    Tap any muscle on the diagram to see your set breakdown
+                </div>
+
+                <div style="margin-top: 14px; width: 100%; padding: 0 4px;">
+                    <div style="height: 8px; width: 100%; border-radius: 4px; background: linear-gradient(to right, #ffffff 0%, #90caf9 20%, #81c784 45%, #00e676 70%, #ff5252 100%); border: 1px solid rgba(255,255,255,0.25);"></div>
+                    <div class="flex-row justify-between text-secondary" style="font-size: 11px; margin-top: 6px; font-weight: 500;">
+                        <span>Untrained</span>
+                        <span>Overtraining</span>
+                    </div>
+                </div>
+            </div>
+
+
+        </section>
+
+        <!-- EXERCISE DATABASE VIEW -->
+        <section id="view-exercises" class="view container hidden">
+            <div class="flex-row justify-between align-center">
+                <button class="btn btn-sm" onclick="navigateTo('dashboard')">← Back</button>
+                <h1 style="margin: 0; font-size: 24px;">Exercise Database</h1>
+                <div style="width: 50px;"></div>
+            </div>
+
+            <div class="card" style="margin-top: 16px;">
+                <div class="flex-col" style="gap: 12px;">
+                    <div class="input-group" style="margin-bottom: 0;">
+                        <input type="text" id="db-exercise-search" placeholder="Search exercises..." oninput="app.renderExerciseDatabase()">
+                    </div>
+                    <div class="flex-row" style="gap: 8px;">
+                        <div class="input-group" style="flex: 1; margin-bottom: 0;">
+                            <select id="db-filter-muscle-group" onchange="app.renderExerciseDatabase()">
+                                <option value="">All Muscle Groups</option>
+                                <option value="Abdominals">Abdominals</option>
+                                <option value="Arms">Arms</option>
+                                <option value="Back">Back</option>
+                                <option value="Chest">Chest</option>
+                                <option value="Legs">Legs</option>
+                                <option value="Shoulders">Shoulders</option>
+                                <option value="Whole Body">Whole Body</option>
+                            </select>
+                        </div>
+                        <div class="input-group" style="flex: 1; margin-bottom: 0;">
+                            <select id="db-filter-equipment" onchange="app.renderExerciseDatabase()">
+                                <option value="">All Equipment</option>
+                                <option value="Barbell">Barbell</option>
+                                <option value="Dumbbell">Dumbbell</option>
+                                <option value="Kettlebell">Kettlebell</option>
+                                <option value="Machine">Machine</option>
+                                <option value="Cable">Cable</option>
+                                <option value="Cable Machine">Cable Machine</option>
+                                <option value="Plate Machine">Plate Machine</option>
+                                <option value="Medicine Ball">Medicine Ball</option>
+                                <option value="Bodyweight">Bodyweight</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div style="position: relative;">
+                        <button class="btn btn-sm" id="db-specific-toggle-btn" type="button" onclick="app.toggleSpecificMuscleFilter()" style="width: 100%; display: flex; justify-content: space-between; align-items: center; background: var(--surface-color); border: 1px solid var(--border-color); color: var(--text-primary); padding: 8px 12px; font-size: 13px;">
+                            <span id="db-specific-filter-label">Filter Specific Muscles (0 selected)</span>
+                            <span id="db-specific-toggle-arrow">▾</span>
+                        </button>
+                        <div id="db-specific-muscles-panel" class="hidden" style="position: absolute; top: 100%; left: 0; right: 0; background: var(--surface-color); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px; z-index: 100; max-height: 240px; overflow-y: auto; box-shadow: 0 4px 12px rgba(0,0,0,0.5); margin-top: 4px;">
+                            <div class="flex-row justify-between align-center" style="margin-bottom: 8px; border-bottom: 1px solid var(--border-color); padding-bottom: 4px;">
+                                <span style="font-size: 12px; font-weight: bold; color: var(--text-secondary);">Specific Muscles</span>
+                                <button class="btn btn-sm" type="button" onclick="app.clearSpecificMuscleFilter()" style="padding: 2px 8px; font-size: 11px;">Clear All</button>
+                            </div>
+                            <div id="db-specific-checkboxes-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Upper Chest" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Upper Chest
+                                </label>
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Lower Chest" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Lower Chest
+                                </label>
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Lats" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Lats
+                                </label>
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Traps" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Traps
+                                </label>
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Rhomboids" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Rhomboids
+                                </label>
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Lower Back" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Lower Back
+                                </label>
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Front Delts" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Front Delts
+                                </label>
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Side Delts" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Side Delts
+                                </label>
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Rear Delts" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Rear Delts
+                                </label>
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Rotator Cuff" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Rotator Cuff
+                                </label>
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Biceps" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Biceps
+                                </label>
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Triceps" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Triceps
+                                </label>
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Forearms" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Forearms
+                                </label>
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Quadriceps" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Quadriceps
+                                </label>
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Hamstrings" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Hamstrings
+                                </label>
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Glutes" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Glutes
+                                </label>
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Calves" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Calves
+                                </label>
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Hip Flexors" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Hip Flexors
+                                </label>
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Groin" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Groin
+                                </label>
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Shins" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Shins
+                                </label>
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Neck" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Neck
+                                </label>
+                                <label style="display: flex; align-items: center; font-size: 13px; cursor: pointer;">
+                                    <input type="checkbox" class="db-filter-specific-checkbox" value="Abdominals" onchange="app.handleSpecificMuscleFilterChange()" style="margin-right: 6px; width: auto;">
+                                    Abdominals
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="db-exercise-list" class="flex-col" style="margin-top: 16px;">
+                <!-- Exercises list injected here -->
+            </div>
+
+            <div class="text-center" style="margin-top: 24px; margin-bottom: 40px;">
+                <button class="btn btn-primary" onclick="app.showAddExerciseModal()">+ Add New Exercise</button>
+            </div>
+        </section>
+        <!-- PERSONAL BESTS VIEW -->
+        <section id="view-personal-bests" class="view container hidden">
+            <div class="flex-row justify-between align-center">
+                <button class="btn btn-sm" onclick="navigateTo('dashboard')">← Back</button>
+                <h1 style="margin: 0; font-size: 24px;">Personal Bests</h1>
+                <div style="width: 50px;"></div>
+            </div>
+
+            <div class="card" style="margin-top: 16px;">
+                <input type="text" id="pb-search" placeholder="Search personal bests..." oninput="app.renderPersonalBests()">
+            </div>
+
+            <div id="pb-list" class="flex-col" style="margin-top: 12px; gap: 8px; margin-bottom: 40px;">
+                <!-- Injected via JavaScript -->
+            </div>
+        </section>
+
+
+        <!-- DATA MANAGEMENT VIEW -->
+        <section id="view-data" class="view container hidden">
+            <div class="flex-row justify-between align-center">
+                <button class="btn btn-sm" onclick="navigateTo('dashboard')">← Back</button>
+                <h1 style="margin: 0;">Data Management</h1>
+                <div style="width: 50px;"></div> <!-- Spacer for alignment -->
+            </div>
+            
+            <div class="card" style="margin-top: 20px;">
+                <h2>Backup & Restore</h2>
+                <p class="text-secondary" style="margin-bottom: 20px; font-size: 14px;">Export your data as a JSON file to share routines or simply back up your history securely offline. You can easily import data files here as well.</p>
+                <div class="flex-col" style="gap: 12px;">
+                    <button class="btn btn-primary" onclick="app.showExportModal()">Backup Data (JSON)</button>
+                    <input type="file" id="importFile" hidden onchange="app.importData(this)">
+                    <button class="btn" onclick="document.getElementById('importFile').click()">Restore Data</button>
+                </div>
+            </div>
+        </section>
+
+        <section id="view-calendar" class="view container hidden">
+            <h1>History</h1>
+            <div class="flex-row justify-between align-center" style="margin-bottom: 16px;">
+                <button class="btn btn-sm" onclick="app.changeMonth(-1)">&#8592;</button>
+                <h2 id="calendar-month-label" style="margin: 0; font-size: 18px;"></h2>
+                <button class="btn btn-sm" onclick="app.changeMonth(1)">&#8594;</button>
+            </div>
+            <div id="calendar-grid"
+                style="display:grid; grid-template-columns: repeat(7, 1fr); gap:4px; margin-bottom: 20px;">
+                <!-- Calendar injected here -->
+            </div>
+            <div id="calendar-day-details">
+                <!-- Selected day logs -->
+            </div>
+
+            <!-- CALENDAR / LOGS MUSCLE HEAT MAP -->
+            <div class="card" id="calendar-heatmap-card" style="margin-top: 16px;">
+                <div class="flex-row justify-between align-center" style="margin-bottom: 8px;">
+                    <h2 id="calendar-heatmap-title" style="margin: 0; font-size: 18px;">Muscle Activity (Selected Date)</h2>
+                    <span id="calendar-heatmap-date-label" class="text-secondary" style="font-size: 12px;"></span>
+                </div>
+                <p class="text-secondary" style="font-size: 13px; margin-bottom: 12px;">Training stimulus and muscle recovery leading up to this date. Tap any muscle to inspect.</p>
+                
+                <div id="calendar-heatmap-wrapper" style="background: #ffffff; border-radius: 12px; padding: 12px; display: flex; justify-content: center; align-items: center; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.2);">
+                    <div id="calendar-heatmap-container" style="width: 100%; max-width: 440px; aspect-ratio: 860/1024;">
+                        <!-- Injected SVG -->
+                    </div>
+                </div>
+
+                <div id="calendar-heatmap-detail" class="card" style="margin-top: 12px; margin-bottom: 0; padding: 10px 14px; background: var(--surface-highlight); text-align: center; font-size: 13px;">
+                    Tap any muscle on the diagram to see your set breakdown
+                </div>
+
+                <div style="margin-top: 14px; width: 100%; padding: 0 4px;">
+                    <div style="height: 8px; width: 100%; border-radius: 4px; background: linear-gradient(to right, #ffffff 0%, #90caf9 20%, #81c784 45%, #00e676 70%, #ff5252 100%); border: 1px solid rgba(255,255,255,0.25);"></div>
+                    <div class="flex-row justify-between text-secondary" style="font-size: 11px; margin-top: 6px; font-weight: 500;">
+                        <span>Untrained</span>
+                        <span>Overtraining</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="view-log-detail" class="view container hidden">
+            <button class="btn btn-sm" style="position:fixed; top:15px; right:15px; z-index:100;" onclick="navigateTo('calendar')">← Back</button>
+            <div class="flex-row justify-between align-center">
+                <h1 id="log-detail-title" style="margin-top:12px;">Workout Log</h1>
+                <div class="flex-row" style="gap:8px;">
+                    <button class="btn btn-sm" id="log-edit-btn" onclick="app.enableLogEdit()"
+                        style="display:none;">Edit</button>
+                    <button class="btn btn-sm btn-danger" id="log-delete-btn" onclick="app.confirmDeleteCurrentWorkoutLog()"
+                        style="display:none;">Delete</button>
+                </div>
+            </div>
+            <div id="log-detail-content" class="flex-col" style="margin-top:16px;">
+                <!-- Log details injected here -->
+            </div>
+        </section>
+
+        <!-- WORKOUT SELECTION VIEW -->
+        <section id="view-workout-selection" class="view container hidden">
+            <h1>Start Workout</h1>
+            <div id="workout-selection-content" class="flex-col" style="margin-top: 16px;">
+                <!-- dynamic content injected here -->
+            </div>
+        </section>
+
+        <section id="view-workouts" class="view container hidden">
+            <h1>Routines</h1>
+
+            <div id="routines-list" class="flex-col" style="margin-top: 16px;">
+                <!-- All other routines here -->
+            </div>
+
+            <div class="flex-row" style="margin-top:24px; gap:8px; margin-bottom: 32px;">
+                <button class="btn btn-primary" style="flex:1;" onclick="app.showCreateRoutineModal()">+ New Routine</button>
+            </div>
+
+        </section>
+
+        <section id="view-routine-detail" class="view container hidden">
+            <button class="btn btn-sm" style="position:fixed; top:15px; right:15px; z-index:100;" onclick="navigateTo('workouts')">← Back</button>
+            <div class="flex-row justify-between align-center">
+                <h1 id="routine-detail-title" style="margin-top:12px;">Routine Name</h1>
+                <div class="flex-row" style="gap: 8px;">
+                    <button class="btn btn-sm" onclick="app.shareRoutine(app.state.activeRoutineId)">Share</button>
+                    <button class="btn btn-sm" id="btn-set-default-routine" onclick="app.setAsDefaultRoutine()">Set as Default</button>
+                </div>
+            </div>
+            <div id="routine-workout-list" class="flex-col" style="margin-top:16px;">
+                <!-- Workout days injected here -->
+            </div>
+            <div class="text-center" style="margin-top:20px;">
+                <button class="btn" onclick="app.showAddWorkoutModal()">+ Add Workout Day</button>
+            </div>
+        </section>
+
+        <section id="view-workout-plan" class="view container hidden">
+            <button class="btn btn-sm" style="position:fixed; top:15px; right:15px; z-index:100;" onclick="app.goBackFromWorkoutPlan()">← Back</button>
+            <h1 id="workout-plan-title">Workout Name</h1>
+            <div id="workout-plan-notes-container" style="margin-top:16px;">
+                <!-- Auto-injected or toggled notes area -->
+            </div>
+            <div id="workout-plan-list" class="flex-col" style="margin-top:16px;">
+                <!-- Exercises injected here -->
+            </div>
+            <div class="flex-row justify-between" style="margin-top:20px;">
+                <button class="btn" onclick="app.showAddExercisePickerModal()">+ Add Exercise</button>
+                <button class="btn btn-primary" onclick="app.startWorkoutSession()">Start Workout</button>
+            </div>
+        </section>
+
+        <section id="view-active-workout" class="view container hidden">
+            <div class="flex-row justify-between">
+                <h1 id="active-workout-title">Session</h1>
+                <div id="active-timer" class="text-secondary">00:00</div>
+            </div>
+            <div id="active-workout-notes" style="display:none; margin-top:12px; font-size:14px; background:var(--bg-card); padding:12px; border-radius:8px; border:1px solid var(--border-color); color:var(--text-secondary);">
+                <!-- Active read-only notes -->
+            </div>
+            <div id="active-exercise-list" class="flex-col" style="margin-top:16px;">
+                <!-- Active exercises injected here -->
+            </div>
+            <div class="text-center" style="margin-top:16px;">
+                <button class="btn" onclick="app.showAddExercisePickerModal(true)">+ Add Exercise to Session</button>
+            </div>
+            <div class="text-center" style="margin-top:20px; padding-bottom: 40px;">
+                <button class="btn btn-primary" onclick="app.showNavigationGuardModal('dashboard')">Conclude Session</button>
+            </div>
+        </section>
+
+        <section id="view-inbody" class="view container hidden">
+            <div class="flex-row justify-between align-center">
+                <h1>Body Metrics</h1>
+            </div>
+
+            <!-- Most Recent Stats -->
+            <div class="card flex-row justify-between align-center"
+                style="background:var(--surface-highlight); padding:16px;">
+                <div>
+                    <div class="text-secondary" style="font-size:12px; text-transform:uppercase;">Latest Weight</div>
+                    <div id="latest-weight-display" style="font-size:24px; font-weight:bold;">-- lbs</div>
+                </div>
+                <div id="latest-weight-date" class="text-secondary" style="font-size:12px;">No data yet</div>
+            </div>
+
+            <!-- Data Entry Section -->
+            <div class="card" style="margin-top:16px;">
+                <h2>Data Entry</h2>
+                <div class="flex-col" style="gap:8px; margin-top:8px;">
+                    <button class="btn btn-primary" onclick="app.showBodyweightModal()">Bodyweight Only</button>
+                    <button class="btn btn-primary" onclick="app.showInBodyModal()">InBody Scan</button>
+                    <button class="btn btn-primary" onclick="app.showManualMeasurementsModal()">Manual Measurements</button>
+                    <button class="btn btn-primary" onclick="app.showBodyMetricsHistoryModal()">History &amp; Manage Submissions</button>
+                </div>
+            </div>
+
+            <!-- Data Visualization Section -->
+            <div style="margin-top:24px; margin-bottom:12px;" class="flex-row justify-between align-center">
+                <h2 style="margin:0;">Data Visualization</h2>
+                <button class="btn btn-sm" onclick="app.showChartConfigModal()" style="font-size:12px; padding:6px 12px;">⚙️ Configure</button>
+            </div>
+
+            <div id="body-metrics-charts-container" class="flex-col" style="gap:16px; margin-bottom:40px;">
+                <!-- Injected via JavaScript -->
+            </div>
+        </section>
+
+        <!-- APP INFO VIEW -->
+        <section id="view-app-info" class="view container hidden">
+            <h1>App Info</h1>
+            <div class="card" style="margin-top: 16px;">
+                <div class="flex-row justify-between align-center" style="padding: 8px 0; border-bottom: 1px solid var(--border-color);">
+                    <span class="text-secondary">Version</span>
+                    <span id="app-info-version" style="font-weight: 600;">—</span>
+                </div>
+                <div class="flex-row justify-between align-center" style="padding: 8px 0;">
+                    <span class="text-secondary">Build Date</span>
+                    <span id="app-info-build-date" style="font-weight: 600;">—</span>
+                </div>
+            </div>
+
+            <div class="card" style="margin-top: 16px;">
+                <h3 style="font-size: 14px; margin-bottom: 8px;">Update App</h3>
+                <p class="text-secondary" style="font-size: 13px; margin-bottom: 16px;">If a new version has been released, tap the button below to check for updates and reload with the latest version.</p>
+                <button class="btn btn-primary" style="width: 100%;" onclick="app.checkForUpdate()">Check for Updates &amp; Reload</button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Modals (Overlay) -->
+    <div id="modal-overlay" class="hidden"
+        style="position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.8);z-index:999;display:flex;align-items:center;justify-content:center;padding:16px;">
+        <div class="card" style="width:100%;max-width:400px;max-height:80vh;overflow-y:auto;" id="modal-content">
+            <!-- Dynamic Modal Content -->
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="js/store.js"></script>
+    <script src="js/app.js"></script>
+    <script>
+        function closeModal() {
+            document.getElementById("modal-overlay").classList.add("hidden");
+            const content = document.getElementById("modal-content");
+            if (content) {
+                content.style.maxWidth = '';
+                content.style.maxHeight = '';
+                content.style.display = '';
+                content.style.flexDirection = '';
+                content.style.overflow = '';
+                content.style.padding = '';
+            }
+        }
+
+        // Navigate proxy for older HTML calls if any (though we should update them)
+        function navigateTo(viewId, skipHistory = false) {
+            if (viewId === 'dashboard') {
+                if (app.currentView === 'routine-detail') {
+                    app.navigateTo('workouts', skipHistory);
+                    return;
+                }
+            }
+            app.navigateTo(viewId, skipHistory);
+        }
+
+        // Register Service Worker
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('./sw.js')
+                .then(reg => console.log('SW Registered!', reg))
+                .catch(err => console.log('SW Failed', err));
+        }
+    </script>
+</body>
+
+</html>
