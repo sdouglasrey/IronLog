@@ -1629,6 +1629,8 @@ class DataStore {
         // Ensure userSettings exists
         if (!loaded.userSettings) loaded.userSettings = {};
         if (!loaded.userSettings.starredPBs) loaded.userSettings.starredPBs = [];
+        if (!loaded.userSettings.pbAliases) loaded.userSettings.pbAliases = {};
+        if (loaded.userSettings.defaultRestSeconds === undefined) loaded.userSettings.defaultRestSeconds = 90;
 
         // Automatic Taxonomy Migration for exercises
         if (loaded.exercises && Array.isArray(loaded.exercises)) {
@@ -1701,6 +1703,21 @@ class DataStore {
         }
         
         return displayName;
+    }
+
+    getExerciseShortName(ex) {
+        if (!ex) return '';
+        const parts = [];
+        if (ex.equipment && ex.equipment !== 'other' && ex.equipment !== 'none' && ex.equipment !== 'Other') {
+            const eq = ex.equipment.charAt(0).toUpperCase() + ex.equipment.slice(1);
+            parts.push(eq);
+        }
+        parts.push(ex.name);
+        let shortName = parts.join(' ');
+        if (ex.split && ex.split !== 'none' && ex.split.toLowerCase() !== 'bilateral') {
+            shortName += ` (${ex.split})`;
+        }
+        return shortName;
     }
 
     addExercise(exercise) {
@@ -1831,7 +1848,6 @@ class DataStore {
             if (workout && exerciseIndex >= 0 && exerciseIndex < workout.exercises.length) {
                 let ex = workout.exercises[exerciseIndex];
                 if (typeof ex === 'string') {
-                    // migrate on the fly
                     ex = { id: ex, targetSets: 3 };
                 }
                 let current = parseInt(ex.targetSets, 10);
@@ -1844,14 +1860,112 @@ class DataStore {
         }
     }
 
+    updateWorkoutExerciseMeta(routineId, workoutId, exerciseIndex, updates) {
+        const routine = this.data.routines.find(r => r.id === routineId);
+        if (!routine) return;
+        const workout = routine.workouts.find(w => w.id === workoutId);
+        if (!workout || exerciseIndex < 0 || exerciseIndex >= workout.exercises.length) return;
+        let ex = workout.exercises[exerciseIndex];
+        if (typeof ex === 'string') {
+            ex = { id: ex, targetSets: 3 };
+        }
+        Object.entries(updates).forEach(([k, v]) => {
+            if (v === undefined || v === null || v === '') {
+                delete ex[k];
+            } else {
+                ex[k] = v;
+            }
+        });
+        workout.exercises[exerciseIndex] = ex;
+        this.save();
+    }
+
+    setWorkoutExercises(routineId, workoutId, exercises) {
+        const routine = this.data.routines.find(r => r.id === routineId);
+        if (!routine) return;
+        const workout = routine.workouts.find(w => w.id === workoutId);
+        if (!workout) return;
+        workout.exercises = exercises;
+        this.save();
+    }
+
+    renameRoutine(routineId, newName) {
+        const routine = this.data.routines.find(r => r.id === routineId);
+        if (routine && newName) {
+            routine.name = newName;
+            this.save();
+        }
+    }
+
+    duplicateRoutine(routineId) {
+        const routine = this.data.routines.find(r => r.id === routineId);
+        if (!routine) return null;
+        const copy = JSON.parse(JSON.stringify(routine));
+        copy.id = generateUUID();
+        copy.name = `${routine.name} (Copy)`;
+        copy.workouts = (copy.workouts || []).map(w => ({
+            ...w,
+            id: generateUUID()
+        }));
+        this.data.routines.push(copy);
+        this.save();
+        return copy;
+    }
+
+    renameWorkout(routineId, workoutId, newName) {
+        const routine = this.data.routines.find(r => r.id === routineId);
+        if (!routine) return;
+        const workout = routine.workouts.find(w => w.id === workoutId);
+        if (workout && newName) {
+            workout.name = newName;
+            this.save();
+        }
+    }
+
+    duplicateWorkout(routineId, workoutId) {
+        const routine = this.data.routines.find(r => r.id === routineId);
+        if (!routine) return null;
+        const idx = routine.workouts.findIndex(w => w.id === workoutId);
+        if (idx === -1) return null;
+        const copy = JSON.parse(JSON.stringify(routine.workouts[idx]));
+        copy.id = generateUUID();
+        copy.name = `${routine.workouts[idx].name} (Copy)`;
+        routine.workouts.splice(idx + 1, 0, copy);
+        this.save();
+        return copy;
+    }
+
     // --- Logging ---
 
     saveWorkoutLog(log) {
-        log.id = log.id || generateUUID();
-        log.end_time = new Date().toISOString();
-        // start_time is already on the log from when it started
-        this.data.workouts.push(log);
+        const cleanedExercises = (log.exercises || []).map(ex => {
+            const completedSets = (ex.sets || [])
+                .filter(s => s && s.completed)
+                .map(s => {
+                    const cleanSet = { ...s, completed: true };
+                    delete cleanSet.placeholderWeight;
+                    delete cleanSet.placeholderReps;
+                    delete cleanSet.placeholderDistance;
+                    return cleanSet;
+                });
+            return {
+                ...ex,
+                sets: completedSets
+            };
+        }).filter(ex => ex.sets.length > 0);
+
+        const toSave = {
+            ...log,
+            id: log.id || generateUUID(),
+            end_time: log.end_time || new Date().toISOString(),
+            exercises: cleanedExercises
+        };
+        delete toSave.restEndsAt;
+        delete toSave.restDuration;
+
+        this.data.workouts.push(toSave);
         this.save();
+        return toSave;
     }
 
     updateWorkoutLog(updatedLog) {
@@ -2064,6 +2178,26 @@ class DataStore {
         return JSON.stringify(packageData, null, 2);
     }
 
+    exportRoutineJSON(routineId) {
+        const routine = (this.data.routines || []).find(r => r.id === routineId);
+        if (!routine) return null;
+        const referencedIds = new Set();
+        (routine.workouts || []).forEach(w => {
+            (w.exercises || []).forEach(e => {
+                const exId = typeof e === 'string' ? e : e.id;
+                if (exId) referencedIds.add(exId);
+            });
+        });
+        const exercises = (this.data.exercises || []).filter(ex => referencedIds.has(ex.id));
+        return JSON.stringify({
+            type: 'ironlog_routine_v1',
+            payload: {
+                routine: JSON.parse(JSON.stringify(routine)),
+                exercises: JSON.parse(JSON.stringify(exercises))
+            }
+        }, null, 2);
+    }
+
     getBackupSummary(jsonString) {
         try {
             const data = typeof jsonString === 'string' ? JSON.parse(jsonString) : jsonString;
@@ -2088,7 +2222,7 @@ class DataStore {
         try {
             const packageData = typeof jsonString === 'string' ? JSON.parse(jsonString) : jsonString;
             
-            // 1. Handle Routine Packages (from previous feature)
+            // 1. Handle Routine Packages
             if (packageData.type === 'ironlog_routine_v1') {
                 return this.importRoutine(packageData);
             }
@@ -2102,13 +2236,21 @@ class DataStore {
             // 3. Handle Full Backups (v1 or legacy)
             if (packageData.type === 'ironlog_full_v1' || (!packageData.type && packageData.exercises)) {
                 const payload = packageData.payload || packageData;
-                // Full overwrite logic
+                const mergedSettings = {
+                    ...(this.data.userSettings || {}),
+                    ...(payload.userSettings || {})
+                };
+                if (!mergedSettings.starredPBs) mergedSettings.starredPBs = [];
+                if (!mergedSettings.pbAliases) mergedSettings.pbAliases = {};
+                if (mergedSettings.defaultRestSeconds === undefined) mergedSettings.defaultRestSeconds = 90;
+
                 this.data = {
                     exercises: payload.exercises || this.data.exercises || [],
                     routines: payload.routines || this.data.routines || [],
                     workouts: payload.workouts || this.data.workouts || [],
                     bodyMetrics: payload.bodyMetrics || this.data.bodyMetrics || [],
-                    defaultRoutineId: payload.defaultRoutineId || null
+                    defaultRoutineId: payload.defaultRoutineId !== undefined ? payload.defaultRoutineId : null,
+                    userSettings: mergedSettings
                 };
                 this.save();
                 return { success: true, type: 'full' };
@@ -2121,8 +2263,58 @@ class DataStore {
         }
     }
 
-    mergeDomainData(domain, data) {
+    buildExerciseImportMap(incomingExercises) {
+        const idMap = {};
+        if (!Array.isArray(incomingExercises)) return idMap;
+        incomingExercises.forEach(newEx => {
+            if (!newEx || !newEx.id) return;
+            const exactId = this.data.exercises.find(ex => ex.id === newEx.id);
+            if (exactId) {
+                idMap[newEx.id] = exactId.id;
+                return;
+            }
+            const newName = (newEx.name || '').toLowerCase();
+            const newEq = (newEx.equipment || '').toLowerCase();
+            const newSplit = (newEx.split || '').toLowerCase();
+            const match = this.data.exercises.find(ex => {
+                const sameName = (ex.name || '').toLowerCase() === newName;
+                const sameEq = (ex.equipment || '').toLowerCase() === newEq;
+                if (!sameName || !sameEq) return false;
+                const exSplit = (ex.split || '').toLowerCase();
+                if (newSplit && exSplit) return newSplit === exSplit;
+                return true;
+            });
+            if (match) {
+                idMap[newEx.id] = match.id;
+            }
+        });
+        return idMap;
+    }
+
+    _areRoutinesEquivalent(a, b) {
+        const normWorkouts = (ws) => (ws || []).map(w => ({
+            id: w.id || '',
+            name: (w.name || '').trim(),
+            notes: (w.notes || '').trim(),
+            exercises: (w.exercises || []).map(e => typeof e === 'string' ? { id: e, targetSets: 3 } : {
+                id: e.id,
+                targetSets: e.targetSets || 3,
+                note: e.note || '',
+                supersetGroup: e.supersetGroup || '',
+                restSeconds: e.restSeconds ?? null
+            })
+        }));
+        return JSON.stringify(normWorkouts(a.workouts)) === JSON.stringify(normWorkouts(b.workouts)) &&
+               (a.name || '').trim().toLowerCase() === (b.name || '').trim().toLowerCase();
+    }
+
+    mergeDomainData(domain, data, externalIdMap = null) {
         if (!data || !Array.isArray(data)) return { success: false, error: 'Invalid domain data' };
+
+        if (!this.data.userSettings) this.data.userSettings = {};
+        if (!this.data.userSettings.importExerciseIdMap) this.data.userSettings.importExerciseIdMap = {};
+        const persistedMap = this.data.userSettings.importExerciseIdMap;
+        const idMap = externalIdMap || persistedMap;
 
         let addedCount = 0;
         let skippedCount = 0;
@@ -2130,24 +2322,88 @@ class DataStore {
         switch (domain) {
             case 'exercises':
                 data.forEach(newEx => {
-                    const exists = this.data.exercises.some(ex => 
-                        ex.name.toLowerCase() === newEx.name.toLowerCase() && 
-                        ex.equipment.toLowerCase() === newEx.equipment.toLowerCase()
-                    );
-                    if (!exists) {
-                        this.data.exercises.push({ ...newEx, id: generateUUID() });
-                        addedCount++;
-                    } else {
+                    if (!newEx) return;
+                    const byId = newEx.id ? this.data.exercises.find(ex => ex.id === newEx.id) : null;
+                    if (byId) {
+                        idMap[newEx.id] = byId.id;
+                        persistedMap[newEx.id] = byId.id;
                         skippedCount++;
+                        return;
+                    }
+                    const newName = (newEx.name || '').toLowerCase();
+                    const newEq = (newEx.equipment || '').toLowerCase();
+                    const newSplit = (newEx.split || '').toLowerCase();
+                    const byNameEq = this.data.exercises.find(ex => {
+                        const sameName = (ex.name || '').toLowerCase() === newName;
+                        const sameEq = (ex.equipment || '').toLowerCase() === newEq;
+                        if (!sameName || !sameEq) return false;
+                        const exSplit = (ex.split || '').toLowerCase();
+                        if (newSplit && exSplit) return newSplit === exSplit;
+                        return true;
+                    });
+                    if (byNameEq) {
+                        if (newEx.id) {
+                            idMap[newEx.id] = byNameEq.id;
+                            persistedMap[newEx.id] = byNameEq.id;
+                        }
+                        skippedCount++;
+                    } else {
+                        const keepId = newEx.id || generateUUID();
+                        this.data.exercises.push({ ...newEx, id: keepId });
+                        if (newEx.id) {
+                            idMap[newEx.id] = keepId;
+                            persistedMap[newEx.id] = keepId;
+                        }
+                        addedCount++;
                     }
                 });
                 break;
 
             case 'routines':
                 data.forEach(newRoutine => {
-                    const exists = this.data.routines.some(r => r.name.toLowerCase() === newRoutine.name.toLowerCase());
-                    let routineToSave = { ...newRoutine, id: generateUUID() };
-                    if (exists) {
+                    if (!newRoutine) return;
+                    const cloned = JSON.parse(JSON.stringify(newRoutine));
+                    cloned.workouts = (cloned.workouts || []).map(w => ({
+                        ...w,
+                        id: w.id || generateUUID(),
+                        exercises: (w.exercises || []).map(e => {
+                            if (typeof e === 'string') {
+                                return { id: idMap[e] || e, targetSets: 3 };
+                            }
+                            return { ...e, id: idMap[e.id] || e.id };
+                        })
+                    }));
+
+                    const existingById = cloned.id ? this.data.routines.find(r => r.id === cloned.id) : null;
+                    if (existingById) {
+                        if (this._areRoutinesEquivalent(existingById, cloned)) {
+                            skippedCount++;
+                            return;
+                        }
+                        // Same ID but modified content -> import as copy with new IDs
+                        const copyRoutine = {
+                            ...cloned,
+                            id: generateUUID(),
+                            name: `${cloned.name} (Imported)`,
+                            workouts: cloned.workouts.map(w => ({ ...w, id: generateUUID() }))
+                        };
+                        this.data.routines.push(copyRoutine);
+                        addedCount++;
+                        return;
+                    }
+
+                    // No ID match; also check if legacy routine without ID is identical
+                    const existingByName = this.data.routines.find(r => (r.name || '').toLowerCase() === (cloned.name || '').toLowerCase());
+                    if (!cloned.id && existingByName && this._areRoutinesEquivalent(existingByName, cloned)) {
+                        skippedCount++;
+                        return;
+                    }
+
+                    const routineToSave = {
+                        ...cloned,
+                        id: cloned.id || generateUUID()
+                    };
+                    if (existingByName) {
                         routineToSave.name += ' (Imported)';
                     }
                     this.data.routines.push(routineToSave);
@@ -2157,29 +2413,34 @@ class DataStore {
 
             case 'workouts':
             case 'bodyMetrics':
-                // For history/metrics, we merge based on ID or timestamp to avoid exact duplicates
                 data.forEach(newItem => {
+                    if (!newItem) return;
                     const exists = this.data[domain].some(item => {
-                        const sameId = (item.id === newItem.id);
-                        
-                        // Handle Date/Timestamp/StartTime variations
+                        const sameId = Boolean(item.id && newItem.id && item.id === newItem.id);
                         const itemDate = item.date || item.start_time || item.timestamp;
                         const newItemDate = newItem.date || newItem.start_time || newItem.timestamp;
-                        
-                        const sameTime = (itemDate && newItemDate && new Date(itemDate).getTime() === new Date(newItemDate).getTime());
+                        const sameTime = Boolean(itemDate && newItemDate && new Date(itemDate).getTime() === new Date(newItemDate).getTime());
                         const sameName = (item.name === newItem.name);
-                        
                         return sameId || (sameTime && sameName);
                     });
-                    
+
                     if (!exists) {
-                        this.data[domain].push({ ...newItem });
+                        const clonedItem = JSON.parse(JSON.stringify(newItem));
+                        if (domain === 'workouts' && Array.isArray(clonedItem.exercises)) {
+                            clonedItem.exercises = clonedItem.exercises.map(ex => {
+                                const origId = ex.exercise_id || ex.id;
+                                const mappedId = origId ? (idMap[origId] || origId) : origId;
+                                const updated = { ...ex };
+                                if (ex.exercise_id || mappedId) updated.exercise_id = mappedId;
+                                return updated;
+                            });
+                        }
+                        this.data[domain].push(clonedItem);
                         addedCount++;
                     } else {
                         skippedCount++;
                     }
                 });
-                // Re-sort by date
                 this.data[domain].sort((a, b) => {
                     const dateA = a.date || a.start_time || a.timestamp;
                     const dateB = b.date || b.start_time || b.timestamp;
@@ -2192,7 +2453,7 @@ class DataStore {
         }
 
         this.save();
-        return { success: true, type: 'domain', domain, addedCount, skippedCount };
+        return { success: true, type: 'domain', domain, addedCount, skippedCount, idMap };
     }
 
     importRoutine(packageData) {
@@ -2210,7 +2471,8 @@ class DataStore {
                 if (localEx) {
                     idMap[sharedEx.id] = localEx.id;
                 } else {
-                    const newEx = { ...sharedEx, id: generateUUID() };
+                    const keepId = (sharedEx.id && !currentExercises.some(e => e.id === sharedEx.id)) ? sharedEx.id : generateUUID();
+                    const newEx = { ...sharedEx, id: keepId };
                     currentExercises.push(newEx);
                     idMap[sharedEx.id] = newEx.id;
                 }
@@ -2377,63 +2639,110 @@ class DataStore {
         return null;
     }
 
+    resolvePersonalBestAlias(rawKey, rawName) {
+        const aliases = (this.data.userSettings && this.data.userSettings.pbAliases) || {};
+        let current = rawKey;
+        let visited = new Set();
+        while (current && !visited.has(current)) {
+            visited.add(current);
+            const next = aliases[current] || (rawName && current === rawKey ? (aliases[rawName] || aliases[rawName.toLowerCase()]) : null);
+            if (!next) break;
+            current = next;
+        }
+        return current;
+    }
+
+    setPersonalBestAlias(fromKey, toKey) {
+        if (!fromKey || !toKey || fromKey === toKey) return;
+        if (!this.data.userSettings) this.data.userSettings = {};
+        if (!this.data.userSettings.pbAliases) this.data.userSettings.pbAliases = {};
+        this.data.userSettings.pbAliases[fromKey] = toKey;
+        this.save();
+    }
+
+    removePersonalBestAliasesFor(targetKey) {
+        if (!this.data.userSettings || !this.data.userSettings.pbAliases) return;
+        Object.keys(this.data.userSettings.pbAliases).forEach(k => {
+            if (this.data.userSettings.pbAliases[k] === targetKey || k === targetKey) {
+                delete this.data.userSettings.pbAliases[k];
+            }
+        });
+        this.save();
+    }
+
     getPersonalBests() {
         const workouts = this.data.workouts || [];
-        const exercisesMap = {}; // key: exercise_id or name
+        const exercisesMap = {}; // key: resolved exercise_id or name
         const now = Date.now();
         const cutoff120Days = now - (120 * 24 * 60 * 60 * 1000);
         const pbResets = (this.data.userSettings && this.data.userSettings.pbResets) || {};
+        const pbAliases = (this.data.userSettings && this.data.userSettings.pbAliases) || {};
 
-        // Pre-populate with library definitions for quick type lookup
         const libExercises = this.getExercises();
         const libMap = {};
         libExercises.forEach(e => {
             libMap[e.id] = e;
         });
 
-        // Scan all completed workouts
-        workouts.forEach(workout => {
+        const stripBilateral = (name) => String(name || '').replace(/\s*\(bilateral\)/ig, '').trim();
+
+        workouts.forEach((workout, workoutIdx) => {
             const workoutDate = new Date(workout.end_time || workout.start_time || now).getTime();
             const isWithin120 = workoutDate >= cutoff120Days;
-            const sessionBest1RMMap = {}; // key -> { orm, setDisplay }
+            const sessionBestMap = {}; // key -> { orm, reps, setDisplay }
 
             (workout.exercises || []).forEach(ex => {
-                const exId = ex.exercise_id || ex.id;
-                const libDef = libMap[exId];
-                const exName = (libDef ? this.getExerciseDisplayName(libDef) : (ex.name || 'Unknown Exercise'));
-                const exType = (libDef ? libDef.type : 'weight_reps');
-                const isUnilateral = (libDef && libDef.split === 'unilateral') || /unilateral/i.test(exName);
+                const rawId = ex.exercise_id || ex.id;
+                const rawName = ex.name || 'Unknown Exercise';
+                const rawKey = rawId || rawName;
+                const resolvedKey = this.resolvePersonalBestAlias(rawKey, rawName);
 
-                // If user reset PB for this exercise, skip workouts at or before the reset timestamp
-                const resetTime = pbResets[exId] || (exName ? pbResets[exName.toLowerCase()] : null);
+                const libDef = libMap[resolvedKey] || libMap[rawId];
+                const fullDisplayName = libDef ? this.getExerciseDisplayName(libDef) : rawName;
+                const shortName = libDef ? this.getExerciseShortName(libDef) : stripBilateral(rawName);
+                const exId = libDef ? libDef.id : (resolvedKey || rawId);
+                const exType = libDef ? libDef.type : 'weight_reps';
+                const isUnilateral = (libDef && libDef.split === 'unilateral') || /unilateral/i.test(fullDisplayName);
+
+                const resetTime = pbResets[resolvedKey] || pbResets[exId] ||
+                    (fullDisplayName ? pbResets[fullDisplayName.toLowerCase()] : null) ||
+                    (shortName ? pbResets[shortName.toLowerCase()] : null);
                 if (resetTime && workoutDate <= resetTime) {
                     return;
                 }
 
-                // Only track weight_reps and reps_only
                 if (exType !== 'weight_reps' && exType !== 'reps_only') return;
 
-                const key = exId || exName;
+                const key = resolvedKey || exId || shortName;
                 if (!exercisesMap[key]) {
                     exercisesMap[key] = {
-                        exerciseId: exId,
-                        exerciseName: exName,
+                        key: key,
+                        exerciseId: exId || key,
+                        exerciseName: shortName,
+                        fullDisplayName: fullDisplayName,
                         type: exType,
                         isUnilateral: isUnilateral,
                         peak1RM: null,
                         current1RM: null,
                         mostRecent1RM: null,
+                        previous1RM: null,
                         peakSet: null,
                         currentSet: null,
                         mostRecentSet: null,
                         peakReps: null,
                         currentReps: null,
+                        mostRecentReps: null,
+                        previousReps: null,
                         peakRepsSet: null,
                         currentRepsSet: null,
                         allTimeDate: null,
                         currentDate: null,
-                        mostRecentDate: null
+                        mostRecentDate: null,
+                        _sessions: []
                     };
+                } else if (libDef && exercisesMap[key].exerciseName !== shortName) {
+                    exercisesMap[key].exerciseName = shortName;
+                    exercisesMap[key].fullDisplayName = fullDisplayName;
                 }
 
                 const record = exercisesMap[key];
@@ -2455,13 +2764,11 @@ class DataStore {
                                 isUnilateral: isUnilateral,
                                 date: workoutDate
                             };
-                            // Check all-time peak (PB 1RM)
                             if (record.peak1RM === null || orm > record.peak1RM) {
                                 record.peak1RM = orm;
                                 record.peakSet = setDisplay;
                                 record.allTimeDate = workoutDate;
                             }
-                            // Check 120-day window (Current 1RM)
                             if (isWithin120) {
                                 if (record.current1RM === null || orm > record.current1RM) {
                                     record.current1RM = orm;
@@ -2469,9 +2776,8 @@ class DataStore {
                                     record.currentDate = workoutDate;
                                 }
                             }
-                            // Track highest 1RM within this workout session
-                            if (!sessionBest1RMMap[key] || orm > sessionBest1RMMap[key].orm) {
-                                sessionBest1RMMap[key] = { orm, setDisplay };
+                            if (!sessionBestMap[key] || orm > sessionBestMap[key].orm) {
+                                sessionBestMap[key] = { orm, reps: r, setDisplay };
                             }
                         }
                     } else if (exType === 'reps_only') {
@@ -2495,45 +2801,68 @@ class DataStore {
                                     record.currentDate = workoutDate;
                                 }
                             }
+                            if (!sessionBestMap[key] || r > sessionBestMap[key].reps) {
+                                sessionBestMap[key] = { orm: null, reps: r, setDisplay };
+                            }
                         }
                     }
                 });
             });
 
-            // Apply per-session best 1RM to mostRecent1RM if this is the latest recorded session
-            Object.entries(sessionBest1RMMap).forEach(([key, best]) => {
+            Object.entries(sessionBestMap).forEach(([key, best]) => {
                 const record = exercisesMap[key];
                 if (!record) return;
-                if (record.mostRecentDate === null || workoutDate > record.mostRecentDate) {
-                    record.mostRecentDate = workoutDate;
-                    record.mostRecent1RM = best.orm;
-                    record.mostRecentSet = best.setDisplay;
-                } else if (workoutDate === record.mostRecentDate && (record.mostRecent1RM === null || best.orm > record.mostRecent1RM)) {
-                    record.mostRecent1RM = best.orm;
-                    record.mostRecentSet = best.setDisplay;
-                }
+                record._sessions.push({
+                    date: workoutDate,
+                    idx: workoutIdx,
+                    orm: best.orm,
+                    reps: best.reps,
+                    setDisplay: best.setDisplay
+                });
             });
         });
 
         const starred = this.getStarredPersonalBests();
+        const mergedSourcesMap = {};
+        Object.entries(pbAliases).forEach(([srcKey, dstKey]) => {
+            const finalDst = this.resolvePersonalBestAlias(dstKey, dstKey);
+            if (!mergedSourcesMap[finalDst]) mergedSourcesMap[finalDst] = [];
+            mergedSourcesMap[finalDst].push(srcKey);
+        });
+
         const results = [];
 
         Object.values(exercisesMap).forEach(rec => {
-            // Must have either a peak 1RM or peak Reps
             if (rec.peak1RM === null && rec.peakReps === null) return;
 
-            // Active means valid Current 1RM (or Current Reps) within last 120 days; Out of date means none in last 120 days
+            rec._sessions.sort((a, b) => (a.date - b.date) || (a.idx - b.idx));
+            if (rec._sessions.length > 0) {
+                const latest = rec._sessions[rec._sessions.length - 1];
+                rec.mostRecentDate = latest.date;
+                rec.mostRecent1RM = latest.orm;
+                rec.mostRecentReps = latest.reps;
+                rec.mostRecentSet = latest.setDisplay;
+
+                if (rec._sessions.length >= 2) {
+                    const prev = rec._sessions[rec._sessions.length - 2];
+                    rec.previous1RM = prev.orm;
+                    rec.previousReps = prev.reps;
+                }
+            }
+            delete rec._sessions;
+
             const isOutOfDate = rec.type === 'reps_only' ? (rec.currentReps === null) : (rec.current1RM === null);
-            const isStarred = starred.includes(rec.exerciseId) || starred.includes(rec.exerciseName);
+            const isStarred = starred.includes(rec.key) || starred.includes(rec.exerciseId) ||
+                starred.includes(rec.exerciseName) || starred.includes(rec.fullDisplayName);
 
             results.push({
                 ...rec,
+                mergedSources: mergedSourcesMap[rec.key] || [],
                 isOutOfDate,
                 isStarred
             });
         });
 
-        // Sort: Starred first, then alphabetical by name
         results.sort((a, b) => {
             if (a.isStarred && !b.isStarred) return -1;
             if (!a.isStarred && b.isStarred) return 1;
@@ -2545,8 +2874,13 @@ class DataStore {
 
     getEstimated1RMForExercise(exerciseId, exerciseName) {
         const pbs = this.getPersonalBests();
-        const pb = pbs.find(p => (exerciseId && p.exerciseId === exerciseId) ||
-                                (exerciseName && p.exerciseName.toLowerCase() === exerciseName.toLowerCase()));
+        const resolvedId = exerciseId ? this.resolvePersonalBestAlias(exerciseId, exerciseName) : null;
+        const lowerName = exerciseName ? exerciseName.toLowerCase() : null;
+        const pb = pbs.find(p =>
+            (resolvedId && (p.key === resolvedId || p.exerciseId === resolvedId)) ||
+            (exerciseId && (p.key === exerciseId || p.exerciseId === exerciseId)) ||
+            (lowerName && (p.exerciseName.toLowerCase() === lowerName || (p.fullDisplayName && p.fullDisplayName.toLowerCase() === lowerName)))
+        );
         if (!pb || pb.type !== 'weight_reps' || pb.peak1RM === null) {
             return null;
         }

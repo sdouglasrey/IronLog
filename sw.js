@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ironlog-v62';
+const CACHE_NAME = 'ironlog-v63';
 
 const ASSETS_TO_CACHE = [
     './',
@@ -8,16 +8,18 @@ const ASSETS_TO_CACHE = [
     './js/store.js',
     './body_diagram.svg',
     './img/character_body.png',
+    './img/icon-192.png',
+    './img/icon-512.png',
+    './img/apple-touch-icon.png',
     './manifest.json'
 ];
 
 // Install Event: Cache core assets
 self.addEventListener('install', event => {
-    self.skipWaiting(); 
+    self.skipWaiting();
     event.waitUntil(
         caches.open(CACHE_NAME)
             .then(cache => {
-                // Force network fetch to bypass browser HTTP cache
                 const requests = ASSETS_TO_CACHE.map(url => new Request(url, { cache: 'reload' }));
                 return cache.addAll(requests);
             })
@@ -40,11 +42,15 @@ self.addEventListener('activate', event => {
     );
 });
 
+// Listen for skipWaiting message from update button
+self.addEventListener('message', event => {
+    if (event.data && event.data.type === 'SKIP_WAITING') {
+        self.skipWaiting();
+    }
+});
+
 // Fetch Event: Stale-While-Revalidate for local assets
 self.addEventListener('fetch', event => {
-    const url = new URL(event.request.url);
-    
-    // Only apply to our local assets
     const isLocal = ASSETS_TO_CACHE.some(asset => event.request.url.includes(asset.replace('./', '')));
 
     if (isLocal) {
@@ -54,7 +60,7 @@ self.addEventListener('fetch', event => {
                     const fetchedResponse = fetch(event.request).then(networkResponse => {
                         cache.put(event.request, networkResponse.clone());
                         return networkResponse;
-                    });
+                    }).catch(() => cachedResponse);
                     return cachedResponse || fetchedResponse;
                 });
             })
