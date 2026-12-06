@@ -1585,6 +1585,124 @@ const INITIAL_DATA = {
         ],
         "movement": "Pull",
         "split": "unilateral"
+    },
+    {
+        "id": "e6a41b20-1c8e-4d55-9a12-100000000001",
+        "name": "Single-Leg Extension",
+        "type": "weight_reps",
+        "equipment": "Machine",
+        "muscleGroup": "Legs",
+        "specificMuscles": [
+            "Hip Flexors",
+            "Quadriceps"
+        ],
+        "movement": "Squat",
+        "split": "unilateral"
+    },
+    {
+        "id": "e6a41b20-1c8e-4d55-9a12-100000000002",
+        "name": "Single-Leg Curl",
+        "type": "weight_reps",
+        "equipment": "Machine",
+        "muscleGroup": "Legs",
+        "specificMuscles": [
+            "Biceps",
+            "Calves",
+            "Forearms",
+            "Hamstrings"
+        ],
+        "movement": "Hinge",
+        "split": "unilateral"
+    },
+    {
+        "id": "e6a41b20-1c8e-4d55-9a12-100000000003",
+        "name": "Single-Leg Press",
+        "type": "weight_reps",
+        "equipment": "Machine",
+        "muscleGroup": "Legs",
+        "specificMuscles": [
+            "Glutes",
+            "Hamstrings",
+            "Hip Flexors",
+            "Lower Back",
+            "Quadriceps"
+        ],
+        "movement": "Squat",
+        "split": "unilateral"
+    },
+    {
+        "id": "e6a41b20-1c8e-4d55-9a12-100000000004",
+        "name": "Single-Leg Calf Raise",
+        "type": "weight_reps",
+        "equipment": "Machine",
+        "muscleGroup": "Legs",
+        "specificMuscles": [
+            "Calves",
+            "Shins"
+        ],
+        "movement": "",
+        "split": "unilateral"
+    },
+    {
+        "id": "e6a41b20-1c8e-4d55-9a12-100000000005",
+        "name": "Single-Arm Seated Row",
+        "type": "weight_reps",
+        "equipment": "Cable",
+        "muscleGroup": "Back",
+        "specificMuscles": [
+            "Biceps",
+            "Lats",
+            "Rear Delts",
+            "Rhomboids"
+        ],
+        "movement": "Pull",
+        "split": "unilateral"
+    },
+    {
+        "id": "e6a41b20-1c8e-4d55-9a12-100000000006",
+        "name": "Single-Arm Bench Press",
+        "type": "weight_reps",
+        "equipment": "Dumbbell",
+        "muscleGroup": "Chest",
+        "specificMuscles": [
+            "Front Delts",
+            "Lower Chest",
+            "Triceps",
+            "Upper Chest"
+        ],
+        "movement": "Push",
+        "split": "unilateral"
+    },
+    {
+        "id": "e6a41b20-1c8e-4d55-9a12-100000000007",
+        "name": "Single-Arm Overhead Press",
+        "type": "weight_reps",
+        "equipment": "Dumbbell",
+        "muscleGroup": "Shoulders",
+        "specificMuscles": [
+            "Front Delts",
+            "Side Delts",
+            "Traps",
+            "Triceps"
+        ],
+        "movement": "Push",
+        "split": "unilateral"
+    },
+    {
+        "id": "e6a41b20-1c8e-4d55-9a12-100000000008",
+        "name": "Single-Leg RDL",
+        "type": "weight_reps",
+        "equipment": "Dumbbell",
+        "muscleGroup": "Legs",
+        "specificMuscles": [
+            "Forearms",
+            "Glutes",
+            "Hamstrings",
+            "Lower Back",
+            "Traps"
+        ],
+        "movement": "Hinge",
+        "split": "unilateral"
     }
 ],
     routines: [],
@@ -1715,7 +1833,10 @@ class DataStore {
         parts.push(ex.name);
         let shortName = parts.join(' ');
         if (ex.split && ex.split !== 'none' && ex.split.toLowerCase() !== 'bilateral') {
-            shortName += ` (${ex.split})`;
+            const alreadySingle = /\bsingle[\s-]?(arm|leg)\b/i.test(ex.name || '');
+            if (!(ex.split.toLowerCase() === 'unilateral' && alreadySingle)) {
+                shortName += ` (${ex.split})`;
+            }
         }
         return shortName;
     }

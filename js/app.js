@@ -4,8 +4,8 @@
  */
 
 const app = {
-    VERSION: 'v63',
-    BUILD_DATE: 'December 4, 2026',
+    VERSION: 'v64',
+    BUILD_DATE: 'December 5, 2026',
     currentView: 'dashboard',
 
     init: function () {
@@ -746,7 +746,10 @@ const app = {
             { id: 'weight_duration', label: 'Weight × Time' }
         ];
         const movements = ['Push', 'Pull', 'Squat', 'Hinge', 'Carry'];
-        const splits = ['Unilateral', 'Bilateral'];
+        const splits = [
+            { id: 'bilateral', label: 'Bilateral (Both sides)' },
+            { id: 'unilateral', label: 'Unilateral (One side)' }
+        ];
 
         const ex = exercise || {
             name: prefillName || '',
@@ -804,7 +807,7 @@ const app = {
                         <label>Split (Optional)</label>
                         <select id="ex-split">
                             <option value="">None</option>
-                            ${splits.map(s => `<option value="${s.toLowerCase()}" ${(ex.split || '').toLowerCase() === s.toLowerCase() ? 'selected' : ''}>${s}</option>`).join('')}
+                            ${splits.map(s => `<option value="${s.id}" ${(ex.split || '').toLowerCase() === s.id ? 'selected' : ''}>${s.label}</option>`).join('')}
                         </select>
                     </div>
                 </div>
